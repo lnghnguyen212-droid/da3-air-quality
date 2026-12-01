@@ -1,8 +1,3 @@
-"""Beijing Air Quality Forecast – web app Streamlit (một file duy nhất).
-
-Chạy:  streamlit run app.py
-Cần thêm thư viện: pillow  (pip install pillow)
-"""
 from __future__ import annotations
 
 import os
@@ -374,6 +369,32 @@ div[data-testid="stFormSubmitButton"]>button[kind="primary"],.stButton>button[ki
 [data-testid="stNumberInput"] button {background:#173440!important;color:#dceef4!important;border-color:#365561!important}
 [data-testid="stFormSubmitButton"] button[data-testid*="Primary"], [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] {background:#62efd5!important;color:#06181c!important;border:none!important}
 [data-testid="stFormSubmitButton"] button[data-testid*="Primary"] p {color:#06181c!important}
+/* Màu chữ trong ô lựa chọn */
+[data-testid="stSelectbox"] div {
+    color: #ecfcff !important;
+}
+
+/* Màu chữ trong danh sách thả xuống */
+[data-baseweb="popover"] li {
+    color: #ecfcff !important;
+    background-color: #112b36 !important;
+}
+
+/* Màu tiêu đề và giá trị thống kê */
+[data-testid="stMetricLabel"] *,
+[data-testid="stMetricValue"] * {
+    color: #ecfcff !important;
+}
+
+/* Màu tên các thông số nhập liệu */
+[data-testid="stWidgetLabel"] * {
+    color: #ecfcff !important;
+}
+
+/* Màu chữ trong ô nhập số */
+[data-testid="stNumberInput"] input {
+    color: #ecfcff !important;
+}
 </style>
 """
 
