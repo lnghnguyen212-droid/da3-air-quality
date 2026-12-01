@@ -328,7 +328,7 @@ CSS = """
 <style>
 [data-testid="stSidebar"], [data-testid="collapsedControl"]{display:none!important}
 .location-caption{color:#62efd5;font-size:.73rem;letter-spacing:.18em;font-weight:700;margin:6px 0 9px}
-.location-note{border:1px solid rgba(98,239,213,.22);border-radius:13px;padding:13px 17px;background:rgba(16,42,53,.8);color:#a9cdd0;font-size:.85rem;min-height:48px}
+.location-status{color:#a9cdd0;font-size:.85rem;padding:10px 0;line-height:1.5}.location-status strong{color:#ecfcff}
 [data-testid="stSelectbox"]>div>div{background:#112b36!important;color:#eaffff!important;border:1px solid #3b777a!important;border-radius:12px!important}
 [data-testid="stSelectbox"] svg{color:#62efd5!important}
 
@@ -1286,8 +1286,7 @@ st.markdown("""<div class="location-caption">KHU VỰC THEO DÕI</div>""", unsaf
 loc_col, info_col = st.columns([1.1, 2.2], gap="medium")
 with loc_col:
     SELECTED_CITY = st.selectbox("Khu vực dự báo", list(VN_CITIES), index=0, label_visibility="collapsed")
-with info_col:
-    st.markdown('<div class="location-note">✦ Chọn khu vực để cập nhật AQI, thời tiết, bản đồ và dự báo · Nguồn mô hình Open-Meteo</div>', unsafe_allow_html=True)
+
 CITY_LAT, CITY_LON = VN_CITIES[SELECTED_CITY]
 if st.session_state.get("previous_city") != SELECTED_CITY:
     for key, *_ in FIELDS:
@@ -1295,6 +1294,11 @@ if st.session_state.get("previous_city") != SELECTED_CITY:
     st.session_state.pop("latest_prediction", None)
     st.session_state["previous_city"] = SELECTED_CITY
 live0 = fetch_live(SELECTED_CITY)
+with info_col:
+    st.markdown(
+        f'<div class="location-status">⌖ Đang theo dõi: <strong>{SELECTED_CITY}</strong></div>',
+        unsafe_allow_html=True,
+    )
 forecast_df, forecast_source = _load_table("forecast")
 if nav == "Tổng quan":
     st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">CHẤT LƯỢNG KHÔNG KHÍ</div><h2>Hiểu không khí.<br><em>Chủ động ngày mai.</em></h2><p>Theo dõi chất lượng không khí và xu hướng ô nhiễm tại khu vực bạn sinh sống.</p></div><div class="planet-wrap"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div></div></section>""", unsafe_allow_html=True)
