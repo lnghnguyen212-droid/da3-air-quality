@@ -280,9 +280,9 @@ def predict_pm25(raw_model, inputs: dict, extras: dict | None = None) -> Predict
 # HTML/SVG
 # --------------------------------------------------------------------------
 def gauge_svg(aqi: float | None, size: int = 240) -> str:
-    cat = category(aqi)
+    cat = european_category(aqi)
     val = 0.0 if aqi is None or _isnan(aqi) else float(aqi)
-    frac = min(val, 300) / 300
+    frac = min(val, 150) / 150
     r, cx, cy = 90, 110, 112
     length = math.pi * r
     arc = f"M {cx - r} {cy} A {r} {r} 0 0 1 {cx + r} {cy}"
@@ -360,9 +360,9 @@ div[data-testid="stForm"]{padding:24px}.stButton>button,div[data-testid="stFormS
 div[data-testid="stFormSubmitButton"]>button[kind="primary"],.stButton>button[kind="primary"]{background:#62efd5;color:#06181c;border:none}
 [data-testid="stNumberInput"] input,[data-testid="stTextInput"] input{background:#0b1c29;color:#fff}
 .lab-intro{background:linear-gradient(115deg,#102b35,#102028);border:1px solid #3d7779;border-radius:18px;padding:24px;margin:6px 0 16px}.lab-intro h3{margin:0 0 8px;color:#82ffe3}.lab-intro p{margin:0;color:#aecbd0;font-size:.9rem}
-.immersive{min-height:480px;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;position:relative;overflow:hidden;border-bottom:1px solid var(--line);margin:0 0 36px;padding:40px 22px 52px}
-.immersive-copy{position:relative;z-index:2}.eyebrow{font-size:.75rem;font-weight:700;letter-spacing:.28em;color:#62efd5;margin-bottom:22px}.immersive h2{font-family:'Space Grotesk',sans-serif;font-size:clamp(3rem,5.4vw,6.5rem);line-height:.99;letter-spacing:-.085em;font-weight:700;color:#f0feff;margin:0 0 24px}.immersive h2 em{font-style:normal;color:#62efd5}.immersive p{font-size:1rem;color:#b1c7d0;max-width:510px;line-height:1.8}.hero-tags{display:flex;flex-wrap:wrap;gap:9px;margin-top:26px}.hero-tags span{border:1px solid #ffffff3a;border-radius:99px;padding:9px 13px;font-size:.73rem;letter-spacing:.05em;color:#c7e6e8}
-.planet-wrap{position:relative;height:410px;display:grid;place-items:center;isolation:isolate}.planet{width:min(31vw,355px);height:min(31vw,355px);min-width:245px;min-height:245px;border-radius:50%;position:relative;background:radial-gradient(circle at 29% 24%,#c6fff9 0%,#64dfd2 9%,#197d9c 29%,#123e61 51%,#051827 73%);box-shadow:inset -33px -24px 55px #000a,inset 18px 10px 28px #c7fffa70,0 0 75px #22cfbf36,0 0 160px #1a8fa42a;animation:float 7s ease-in-out infinite}
+.immersive{min-height:260px;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;position:relative;overflow:hidden;border-bottom:1px solid var(--line);margin:0 0 16px;padding:18px 22px 24px}
+.immersive-copy{position:relative;z-index:2}.eyebrow{font-size:.75rem;font-weight:700;letter-spacing:.28em;color:#62efd5;margin-bottom:22px}.immersive h2{font-family:'Space Grotesk',sans-serif;font-size:clamp(2rem,3.5vw,3.8rem);line-height:.99;letter-spacing:-.085em;font-weight:700;color:#f0feff;margin:0 0 24px}.immersive h2 em{font-style:normal;color:#62efd5}.immersive p{font-size:1rem;color:#b1c7d0;max-width:510px;line-height:1.8}.hero-tags{display:flex;flex-wrap:wrap;gap:9px;margin-top:26px}.hero-tags span{border:1px solid #ffffff3a;border-radius:99px;padding:9px 13px;font-size:.73rem;letter-spacing:.05em;color:#c7e6e8}
+.planet-wrap{position:relative;height:250px;display:grid;place-items:center;isolation:isolate}.planet{width:min(23vw,230px);height:min(23vw,230px);min-width:180px;min-height:180px;border-radius:50%;position:relative;background:radial-gradient(circle at 29% 24%,#c6fff9 0%,#64dfd2 9%,#197d9c 29%,#123e61 51%,#051827 73%);box-shadow:inset -33px -24px 55px #000a,inset 18px 10px 28px #c7fffa70,0 0 75px #22cfbf36,0 0 160px #1a8fa42a;animation:float 7s ease-in-out infinite}
 .planet:before{content:"";position:absolute;inset:-14%;border:1px solid #7de8e348;border-radius:50%;transform:rotate(-26deg) scaleY(.48);box-shadow:0 0 28px #62efd52b;animation:orbit 18s linear infinite}.planet:after{content:"";position:absolute;inset:12%;border-radius:50%;background:repeating-radial-gradient(ellipse at 20% 40%,transparent 0 16px,#c6ffff16 17px 18px,transparent 19px 30px);transform:rotate(26deg)}
 .orbit-two{position:absolute;width:96%;height:58%;border:1px dashed #80f7e13c;border-radius:50%;transform:rotate(34deg);animation:orbit 25s linear infinite}.orbit-dot{position:absolute;right:12%;top:13%;height:9px;width:9px;background:#abfff4;border-radius:50%;box-shadow:0 0 23px #6effe6}.planet-label{position:absolute;bottom:12px;right:4px;color:#8fcacb;font-size:.67rem;letter-spacing:.22em}
 @keyframes float{50%{transform:translateY(-16px) rotate(3deg)}}@keyframes orbit{50%{transform:rotate(154deg) scaleY(.48)}100%{transform:rotate(334deg) scaleY(.48)}}
@@ -407,7 +407,7 @@ API_LATEST = os.getenv(
 MODEL_PATH = os.getenv("AQ_MODEL_PATH", "models/air_quality_rf_ensemble.pkl")
 REFRESH_SECONDS = 30
 
-st.set_page_config(page_title="AirVision AI | Việt Nam", page_icon="🍃", layout="wide")
+st.set_page_config(page_title="AirVision | Việt Nam", page_icon="🍃", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
 
 # Bộ chọn địa phương: giữ nguyên CSS/hero và thay dữ liệu theo vị trí.
@@ -434,13 +434,7 @@ VN_CITIES = {
     "Đồng Nai (Biên Hòa)": (10.9447, 106.8243),
 }
 # Bộ chọn được đặt trong nội dung chính, không dùng sidebar.
-st.markdown("""<div class="location-caption">◉ AIRVISION / LOCATION INTELLIGENCE</div>""", unsafe_allow_html=True)
-loc_col, info_col = st.columns([1.1, 2.2], gap="medium")
-with loc_col:
-    SELECTED_CITY = st.selectbox("Khu vực dự báo", list(VN_CITIES), index=0, label_visibility="collapsed")
-with info_col:
-    st.markdown('<div class="location-note">✦ Chọn khu vực để cập nhật AQI, thời tiết, bản đồ và dự báo · Nguồn mô hình Open-Meteo</div>', unsafe_allow_html=True)
-CITY_LAT, CITY_LON = VN_CITIES[SELECTED_CITY]
+
 
 
 
@@ -475,8 +469,8 @@ def header(live: Live):
     text = f"Trực tuyến · {when}" if live.ok else "Chưa có dữ liệu mô hình"
     st.markdown(
         f"""<div class="brand">
-  <div><h1>✦ AirVision <b>AI</b></h1>
-  <small>VIETNAM AIR INTELLIGENCE · Real-time models &amp; Ensemble Learning</small></div>
+  <div><h1>✦ Air<b>Vision</b></h1>
+  <small>Dự báo chất lượng không khí Việt Nam</small></div>
   <div class="live"><span class="dot{state}"></span>{text}</div></div>""",
         unsafe_allow_html=True,
     )
@@ -569,7 +563,7 @@ def predict_section(live: Live):
                 st.number_input(label, step=step, format=fmt, key=f"in_{key}")
         c1, c2 = st.columns([1, 2.2])
         with c1:
-            st.form_submit_button("Dùng số liệu trạm", on_click=fill_from_station, disabled=not live.ok,
+            st.form_submit_button("Dùng dữ liệu hiện tại", on_click=fill_from_station, disabled=not live.ok,
                                   use_container_width=True)
         with c2:
             submitted = st.form_submit_button("Dự báo PM2.5", type="primary", use_container_width=True)
@@ -603,7 +597,7 @@ def show_prediction(pred: Prediction, live: Live):
     st.markdown(
         f"""<div class="card"><h3>Kết quả dự báo</h3>
 <div class="result"><div><div class="r-big">{pred.pm25:.1f}<span>µg/m³ PM2.5</span></div>
-<div class="r-sub">AQI tương ứng ≈ {pred.aqi:.0f}</div></div>
+<div class="r-sub">AQI ước tính riêng từ PM2.5 (HJ 633-2012) ≈ {pred.aqi:.0f}</div></div>
 <div><span class="pill" style="background:{cat['color']}">{cat['label']}</span>
 <div class="advice">{cat['advice']}</div></div></div>
 {result_range_html(pred)}
@@ -619,16 +613,16 @@ def _note(pred: Prediction, live: Live) -> str:
         parts.append(f"Khoảng dao động thể hiện mức đồng thuận giữa {what} (không phải sai số thống kê tuyệt đối).")
     if live.ok and "PM2.5" in live.values:
         d = pred.pm25 - live.values["PM2.5"]
-        parts.append(f"So với PM2.5 đo được tại trạm ({live.values['PM2.5']:.1f}): {d:+.1f} µg/m³.")
+        parts.append(f"So với PM2.5 từ nguồn dữ liệu hiện tại ({live.values['PM2.5']:.1f}): {d:+.1f} µg/m³.")
     if pred.missing:
         parts.append("Đặc trưng mô hình cần nhưng form không có, được điền 0: " + ", ".join(pred.missing) + ".")
     return " ".join(parts)
 
 
-# ---------------------------------------------------------------- AI Scenario Lab
+# ---------------------------------------------------------------- Mô phỏng
 
 def scenario_lab(live: Live):
-    st.markdown('<div class="sec">🧪 AI Scenario Lab · Dấu ấn riêng</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec">🧪 Mô phỏng kịch bản môi trường</div>', unsafe_allow_html=True)
     st.markdown("""<div class="lab-intro"><h3>Nếu điều kiện môi trường thay đổi thì sao?</h3>
     <p>Điều chỉnh các yếu tố và chạy mô hình thực tế để so sánh hai kịch bản. Đây là phân tích giả định (what-if), không phải dự báo theo giờ hay chứng minh quan hệ nhân quả.</p></div>""", unsafe_allow_html=True)
     model = load_model()
@@ -854,7 +848,7 @@ def _forecast_valid(df):
 def _hourly(df, hours=24):
     if not _forecast_valid(df):
         return pd.DataFrame()
-    now = pd.Timestamp.now()
+    now = pd.Timestamp.now(tz="Asia/Ho_Chi_Minh").tz_localize(None)
     subset = df[(df["timestamp"] >= now.floor("h")) & (df["timestamp"] < now + pd.Timedelta(hours=hours))].copy()
     if subset.empty:
         return subset
@@ -1046,8 +1040,8 @@ def map_task(stations):
     import plotly.graph_objects as go
     import html
 
-    st.markdown('<div class="sec">02 / AIRVISION FORECAST MATRIX</div>', unsafe_allow_html=True)
-    st.caption("Ma trận dự báo theo thành phố và thời gian · Open-Meteo · giờ Việt Nam")
+    st.markdown('<div class="sec">So sánh chất lượng không khí giữa các khu vực</div>', unsafe_allow_html=True)
+    st.caption("So sánh khu vực theo thành phố và thời gian · Open-Meteo · giờ Việt Nam")
     try:
         data = _city_explorer_forecasts()
     except Exception as exc:
@@ -1177,7 +1171,7 @@ def map_task(stations):
                 st.plotly_chart(chart,use_container_width=True,
                                 config={"displayModeBar":False})
     with ranking_col:
-        st.markdown("#### City Battle · Xếp hạng")
+        st.markdown("#### Xếp hạng chất lượng không khí")
         ranking=snap.dropna(subset=["AQI"]).sort_values("AQI").copy()
         if ranking.empty:
             st.info("Không có dữ liệu để xếp hạng.")
@@ -1197,8 +1191,8 @@ def map_task(stations):
 def forecast_task(df):
     """Forecast-first experience: show the actual forecast before comparison tools."""
     import plotly.graph_objects as go
-    st.markdown('<div class="sec">01 / AIRVISION FORECAST CENTER</div>', unsafe_allow_html=True)
-    st.markdown("### Dự báo chất lượng không khí · 24 giờ tới")
+    st.markdown('<div class="sec">Dự báo chất lượng không khí</div>', unsafe_allow_html=True)
+    st.markdown("### Dự báo theo giờ")
     st.caption("Nguồn: Open-Meteo · European AQI tại tọa độ thành phố. Không phải dự báo của mô hình Random Forest.")
     try:
         all_data = _city_explorer_forecasts()
@@ -1209,9 +1203,8 @@ def forecast_task(df):
         st.warning("Chưa có dữ liệu dự báo để hiển thị.")
         return
     cities = list(VN_CITIES)
-    c1,c2,c3 = st.columns([1.4,1,1])
-    with c1:
-        city = st.selectbox("Thành phố dự báo",cities,index=cities.index(SELECTED_CITY),key="main_forecast_city")
+    city = SELECTED_CITY
+    c2,c3 = st.columns(2)
     with c2:
         metric = st.selectbox("Chỉ số dự báo",["AQI","PM2.5","PM10"],key="main_forecast_metric")
     with c3:
@@ -1255,15 +1248,11 @@ def forecast_task(df):
                     f' · European AQI {current["AQI"]:.0f}</div>',unsafe_allow_html=True)
     st.caption("Đây là dự báo mô hình tại tọa độ đại diện, không phải quan trắc trực tiếp. "
                "Không suy diễn mức ô nhiễm cho toàn bộ tỉnh/thành.")
-    with st.expander("So sánh dự báo nhiều thành phố · Forecast Matrix",expanded=False):
-        st.info("Mở tab Ma trận dự báo để xem bản đồ nhiệt 24 giờ và xếp hạng các thành phố.")
-    with st.expander("Random Forest · Dự đoán PM2.5 theo điều kiện nhập",expanded=False):
-        predict_section(live0)
 
 
 def golden_task(df):
-    st.markdown('<div class="sec">04 / Giờ vàng ngoài trời</div>', unsafe_allow_html=True)
-    st.caption(f"Giờ vàng tham khảo theo European AQI dự báo tại {SELECTED_CITY}. Các ngưỡng dưới đây chỉ mang tính minh họa, không phải khuyến cáo sức khỏe được kiểm định.")
+    st.markdown('<div class="sec">04 / Hoạt động ngoài trời ngoài trời</div>', unsafe_allow_html=True)
+    st.caption(f"Hoạt động ngoài trời tham khảo theo European AQI dự báo tại {SELECTED_CITY}. Các ngưỡng dưới đây chỉ mang tính minh họa, không phải khuyến cáo sức khỏe được kiểm định.")
     a,b=st.columns([1,2],gap="large")
     with a:
         activity=st.radio("Hoạt động",["Đi dạo","Chạy bộ","Đạp xe","Yoga ngoài trời"],key="activity")
@@ -1280,49 +1269,52 @@ def golden_task(df):
             c2.metric("Giờ nên tránh nhất",f"{worst['timestamp']:%H:%M} · {worst['AQI']:.0f}")
             st.dataframe(details.assign(timestamp=details["timestamp"].dt.strftime("%d/%m %H:%M")).rename(columns={"timestamp":"Thời gian","AQI":"AQI dự báo"}),hide_index=True,use_container_width=True)
             st.caption("Phân loại phù hợp chỉ là gợi ý thử nghiệm; European AQI không dùng cùng ngưỡng với AQI Trung Quốc. Không dùng làm tư vấn sức khỏe.")
-            reminder=f"AirVision AI: {activity.lower()} từ {window[1]:%H:%M} đến {window[2]:%H:%M} ngày {window[1]:%d/%m/%Y}; AQI dự báo trung bình {window[0]:.0f}."
+            reminder=f"AirVision: {activity.lower()} từ {window[1]:%H:%M} đến {window[2]:%H:%M} ngày {window[1]:%d/%m/%Y}; AQI dự báo trung bình {window[0]:.0f}."
             st.download_button("↓ Lưu gợi ý giờ vàng (.txt)",reminder,file_name="airvision_gio_vang.txt",mime="text/plain")
         else:
             st.info("Chưa đủ ít nhất 2 giờ dự báo liên tiếp có AQI để xác định giờ vàng. Cần kết nối API dự báo theo giờ.")
 
 
-# ---------------------------------------------------------------- chạy · giữ nguyên hero và hiệu ứng cũ
+# ---------------------------------------------------------------- chạy
+st.markdown('<div class="brand"><div><h1>✦ Air<b>Vision</b></h1><small>Dự báo chất lượng không khí Việt Nam</small></div></div>', unsafe_allow_html=True)
+nav = st.radio("Điều hướng", ["Tổng quan", "Dự báo", "So sánh khu vực", "Hoạt động ngoài trời", "Mô phỏng"], horizontal=True, label_visibility="collapsed", key="airvision_nav")
+st.markdown("""<div class="location-caption">KHU VỰC THEO DÕI</div>""", unsafe_allow_html=True)
+loc_col, info_col = st.columns([1.1, 2.2], gap="medium")
+with loc_col:
+    SELECTED_CITY = st.selectbox("Khu vực dự báo", list(VN_CITIES), index=0, label_visibility="collapsed")
+with info_col:
+    st.markdown('<div class="location-note">✦ Chọn khu vực để cập nhật AQI, thời tiết, bản đồ và dự báo · Nguồn mô hình Open-Meteo</div>', unsafe_allow_html=True)
+CITY_LAT, CITY_LON = VN_CITIES[SELECTED_CITY]
+if st.session_state.get("previous_city") != SELECTED_CITY:
+    for key, *_ in FIELDS:
+        st.session_state.pop(f"in_{key}", None)
+    st.session_state.pop("latest_prediction", None)
+    st.session_state["previous_city"] = SELECTED_CITY
 live0 = fetch_live(SELECTED_CITY)
-header(live0)
-st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">✦ AIRVISION AI / ENVIRONMENTAL INTELLIGENCE</div><h2>SEE THE<br><em>INVISIBLE.</em></h2><p>Khám phá những gì đang diễn ra trong bầu không khí. Quan trắc trực tuyến, dự báo PM2.5 bằng học máy và thử nghiệm tương lai qua AI Scenario Lab.</p><div class="hero-tags"><span>01 / LIVE MONITORING</span><span>02 / RANDOM FOREST</span><span>03 / SCENARIO LAB</span></div></div><div class="planet-wrap" aria-label="Quả cầu khí quyển chuyển động"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div><div class="planet-label">ATMOSPHERIC SYSTEM / 001</div></div></section><div class="ticker"><span>✦ AIR QUALITY INTELLIGENCE &nbsp;&nbsp;&nbsp; ◉ REAL-TIME ENVIRONMENT &nbsp;&nbsp;&nbsp; ✦ MACHINE LEARNING FORECAST &nbsp;&nbsp;&nbsp; ◉ EXPLORE THE INVISIBLE &nbsp;&nbsp;&nbsp; ✦ AIR QUALITY INTELLIGENCE &nbsp;&nbsp;&nbsp; ◉ REAL-TIME ENVIRONMENT &nbsp;&nbsp;&nbsp; ✦ MACHINE LEARNING FORECAST &nbsp;&nbsp;&nbsp; ◉ EXPLORE THE INVISIBLE &nbsp;&nbsp;&nbsp;</span></div>""", unsafe_allow_html=True)
-
-# Tự động lấy dữ liệu khi tải trang, không cần upload CSV.
 forecast_df, forecast_source = _load_table("forecast")
-station_df, station_source = _load_table("stations")
-if station_df.empty:
-    station_df = _single_live_station(live0)
-    if not station_df.empty:
-        station_source = "Trạm realtime hiện tại"
-
-with st.expander("◉ Trạng thái dữ liệu tự động", expanded=False):
-    st.caption(f"Chất lượng không khí mô hình: {'Đã kết nối' if live0.ok else 'Chưa kết nối'} · Dự báo nhiều giờ: {forecast_source} · Bản đồ: {station_source}")
-    now_pred, now_error = _live_model_now(live0)
-    if now_pred is not None:
-        st.metric("PM2.5 ước tính bằng Random Forest · điều kiện hiện tại", f"{now_pred.pm25:.1f} µg/m³")
-        st.caption("Mô hình huấn luyện trên Bắc Kinh, không được xác nhận độ chính xác cho địa phương đã chọn. Đây không phải dự báo 24 giờ hay 7 ngày.")
-    elif now_error:
-        st.caption(f"Dự đoán tự động hiện tại chưa sẵn sàng: {now_error}")
-    if not FORECAST_API:
-        st.caption("Để có dự báo 24 giờ / 7 ngày và Giờ vàng, cấu hình AQ_FORECAST_API trỏ đến endpoint trả về các dự báo có timestamp.")
-    if station_df.empty:
-        st.caption("Để có bản đồ, cấu hình AQ_STATIONS_API cho nhiều trạm, hoặc AQ_STATION_LAT và AQ_STATION_LON cho trạm hiện tại.")
-
-st.session_state.setdefault("airvision_nav", "Tổng quan")
-nav = st.radio("Điều hướng", ["Tổng quan", "Dự báo", "Ma trận dự báo", "Giờ vàng", "AI Scenario Lab"], horizontal=True, label_visibility="collapsed", key="airvision_nav")
 if nav == "Tổng quan":
+    st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">CHẤT LƯỢNG KHÔNG KHÍ</div><h2>Hiểu không khí.<br><em>Chủ động ngày mai.</em></h2><p>Theo dõi chất lượng không khí và xu hướng ô nhiễm tại khu vực bạn sinh sống.</p></div><div class="planet-wrap"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div></div></section>""", unsafe_allow_html=True)
     overview_task(live0, forecast_df)
-elif nav == "Ma trận dự báo":
-    map_task(station_df)
 elif nav == "Dự báo":
     forecast_task(forecast_df)
-elif nav == "Giờ vàng":
+elif nav == "So sánh khu vực":
+    station_df, _ = _load_table("stations")
+    map_task(station_df)
+elif nav == "Hoạt động ngoài trời":
     golden_task(forecast_df)
 else:
-    for key, _, default, _, _ in FIELDS:
-        st.session_state.setdefault(f"in_{key}", float(live0.get(key, default)))
-    scenario_lab(live0)
+    st.markdown("### Dự đoán và mô phỏng môi trường")
+    mode = st.radio("Chức năng", ["Dự đoán bụi mịn PM2.5", "Mô phỏng kịch bản"], horizontal=True)
+    st.caption("Random Forest huấn luyện trên dữ liệu Bắc Kinh, chưa được xác nhận độ chính xác tại Việt Nam. Kết quả là ước tính theo đầu vào, không phải dự báo theo giờ.")
+    if mode == "Dự đoán bụi mịn PM2.5":
+        predict_section(live0)
+    else:
+        scenario_lab(live0)
+with st.expander("Nguồn và trạng thái dữ liệu", expanded=False):
+    st.caption(f"Dữ liệu hiện tại: {'Đã kết nối' if live0.ok else 'Chưa kết nối'} · Dự báo: {forecast_source}")
+    now_pred, now_error = _live_model_now(live0)
+    if now_pred is not None:
+        st.metric("PM2.5 ước tính theo điều kiện hiện tại", f"{now_pred.pm25:.1f} µg/m³")
+        st.caption("Random Forest huấn luyện trên Bắc Kinh; chưa được kiểm định tại Việt Nam.")
+    elif now_error:
+        st.caption(now_error)
