@@ -13,7 +13,7 @@ import joblib
 import requests
 import streamlit as st
 
-import aq_core as core
+import aq.core as core
 
 API_LATEST = os.getenv(
     "AQ_API_LATEST", "https://beijing-observation-simulator.onrender.com/api/v1/live/latest"
