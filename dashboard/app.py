@@ -369,6 +369,11 @@ div[data-testid="stFormSubmitButton"]>button[kind="primary"],.stButton>button[ki
 .ticker{overflow:hidden;white-space:nowrap;color:#6debd8;border-top:1px solid #ffffff1b;border-bottom:1px solid #ffffff1b;padding:14px 0;font-size:.76rem;letter-spacing:.21em;margin:0 0 26px}.ticker span{display:inline-block;animation:marquee 24s linear infinite}@keyframes marquee{to{transform:translateX(-50%)}}
 @media(max-width:850px){.immersive{grid-template-columns:1fr;min-height:auto;padding:32px 0}.planet-wrap{height:330px}.planet{width:260px;height:260px}.block-container{padding:1rem 1rem 3rem}.brand{flex-wrap:wrap}.pb{grid-template-columns:50px 1fr 105px}.immersive h2{font-size:3.6rem}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+[data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p, [data-testid="stRadio"] label p {color:#dceef4!important}
+[data-testid="stNumberInput"] [data-baseweb="input"], [data-testid="stNumberInput"] [data-baseweb="base-input"] {background:#0b1c29!important;border-color:#365561!important}
+[data-testid="stNumberInput"] button {background:#173440!important;color:#dceef4!important;border-color:#365561!important}
+[data-testid="stFormSubmitButton"] button[data-testid*="Primary"], [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] {background:#62efd5!important;color:#06181c!important;border:none!important}
+[data-testid="stFormSubmitButton"] button[data-testid*="Primary"] p {color:#06181c!important}
 </style>
 """
 
@@ -551,7 +556,7 @@ def fill_from_station():
 
 
 def predict_section(live: Live):
-    st.markdown('<div class="sec">Dự báo nồng độ PM2.5</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec">Dự đoán nồng độ PM2.5</div>', unsafe_allow_html=True)
 
     for key, _, default, _, _ in FIELDS:  # lần đầu: ưu tiên số liệu trạm
         st.session_state.setdefault(f"in_{key}", float(live.get(key, default)))
@@ -566,7 +571,7 @@ def predict_section(live: Live):
             st.form_submit_button("Dùng dữ liệu hiện tại", on_click=fill_from_station, disabled=not live.ok,
                                   use_container_width=True)
         with c2:
-            submitted = st.form_submit_button("Dự báo PM2.5", type="primary", use_container_width=True)
+            submitted = st.form_submit_button("Dự đoán ngay", type="primary", use_container_width=True)
 
     if not submitted:
         if "latest_prediction" in st.session_state:
@@ -1191,7 +1196,6 @@ def map_task(stations):
 def forecast_task(df):
     """Forecast-first experience: show the actual forecast before comparison tools."""
     import plotly.graph_objects as go
-    st.markdown('<div class="sec">Dự báo chất lượng không khí</div>', unsafe_allow_html=True)
     st.markdown("### Dự báo theo giờ")
     st.caption("Nguồn: Open-Meteo · European AQI tại tọa độ thành phố. Không phải dự báo của mô hình Random Forest.")
     try:
@@ -1251,7 +1255,7 @@ def forecast_task(df):
 
 
 def golden_task(df):
-    st.markdown('<div class="sec">04 / Hoạt động ngoài trời ngoài trời</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec">04 / Hoạt động ngoài trời</div>', unsafe_allow_html=True)
     st.caption(f"Hoạt động ngoài trời tham khảo theo European AQI dự báo tại {SELECTED_CITY}. Các ngưỡng dưới đây chỉ mang tính minh họa, không phải khuyến cáo sức khỏe được kiểm định.")
     a,b=st.columns([1,2],gap="large")
     with a:
@@ -1294,22 +1298,24 @@ live0 = fetch_live(SELECTED_CITY)
 forecast_df, forecast_source = _load_table("forecast")
 if nav == "Tổng quan":
     st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">CHẤT LƯỢNG KHÔNG KHÍ</div><h2>Hiểu không khí.<br><em>Chủ động ngày mai.</em></h2><p>Theo dõi chất lượng không khí và xu hướng ô nhiễm tại khu vực bạn sinh sống.</p></div><div class="planet-wrap"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div></div></section>""", unsafe_allow_html=True)
+    st.button("Dự đoán PM2.5 ngay", type="primary", on_click=lambda: st.session_state.update(airvision_nav="Dự báo", forecast_mode="Dự đoán PM2.5"))
     overview_task(live0, forecast_df)
 elif nav == "Dự báo":
-    forecast_task(forecast_df)
+    st.markdown('<div class="sec">Dự báo chất lượng không khí</div>', unsafe_allow_html=True)
+    mode = st.radio("Phương thức dự báo", ["Dự đoán PM2.5", "Dự báo theo thời gian"], horizontal=True, key="forecast_mode", label_visibility="collapsed")
+    if mode == "Dự đoán PM2.5":
+        st.caption("Random Forest Ensemble · Ước tính PM2.5 theo thông số đầu vào. Mô hình huấn luyện trên dữ liệu Bắc Kinh, chưa được kiểm định tại Việt Nam; không phải dự báo theo giờ.")
+        predict_section(live0)
+    else:
+        forecast_task(forecast_df)
 elif nav == "So sánh khu vực":
     station_df, _ = _load_table("stations")
     map_task(station_df)
 elif nav == "Hoạt động ngoài trời":
     golden_task(forecast_df)
 else:
-    st.markdown("### Dự đoán và mô phỏng môi trường")
-    mode = st.radio("Chức năng", ["Dự đoán bụi mịn PM2.5", "Mô phỏng kịch bản"], horizontal=True)
-    st.caption("Random Forest huấn luyện trên dữ liệu Bắc Kinh, chưa được xác nhận độ chính xác tại Việt Nam. Kết quả là ước tính theo đầu vào, không phải dự báo theo giờ.")
-    if mode == "Dự đoán bụi mịn PM2.5":
-        predict_section(live0)
-    else:
-        scenario_lab(live0)
+    st.caption("Phân tích kịch bản bằng Random Forest; mô hình chưa được kiểm định tại Việt Nam.")
+    scenario_lab(live0)
 with st.expander("Nguồn và trạng thái dữ liệu", expanded=False):
     st.caption(f"Dữ liệu hiện tại: {'Đã kết nối' if live0.ok else 'Chưa kết nối'} · Dự báo: {forecast_source}")
     now_pred, now_error = _live_model_now(live0)
