@@ -395,6 +395,25 @@ div[data-testid="stFormSubmitButton"]>button[kind="primary"],.stButton>button[ki
 [data-testid="stNumberInput"] input {
     color: #ecfcff !important;
 }
+/* Sửa màu chữ trong tất cả ô lựa chọn */
+[data-testid="stSelectbox"] *,
+[data-baseweb="select"] * {
+    color: #ecfcff !important;
+    -webkit-text-fill-color: #ecfcff !important;
+}
+
+/* Màu chữ và nền danh sách lựa chọn */
+[data-baseweb="popover"],
+[data-baseweb="menu"],
+[role="option"] {
+    background-color: #112b36 !important;
+    color: #ecfcff !important;
+}
+
+[role="option"] * {
+    color: #ecfcff !important;
+    -webkit-text-fill-color: #ecfcff !important;
+}
 </style>
 """
 
