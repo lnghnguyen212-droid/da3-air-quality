@@ -275,9 +275,10 @@ def predict_pm25(raw_model, inputs: dict, extras: dict | None = None) -> Predict
 # HTML/SVG
 # --------------------------------------------------------------------------
 def gauge_svg(aqi: float | None, size: int = 240) -> str:
-    cat = european_category(aqi)
+    cat = category(aqi) if SELECTED_CITY == "Bắc Kinh" else european_category(aqi)
     val = 0.0 if aqi is None or _isnan(aqi) else float(aqi)
-    frac = min(val, 150) / 150
+    limit = 500 if SELECTED_CITY == "Bắc Kinh" else 150
+    frac = min(val, limit) / limit
     r, cx, cy = 90, 110, 112
     length = math.pi * r
     arc = f"M {cx - r} {cy} A {r} {r} 0 0 1 {cx + r} {cy}"
@@ -447,12 +448,12 @@ from PIL import Image
 
 
 API_LATEST = os.getenv(
-    "AQ_API_LATEST", ""
+    "AQ_API_LATEST", "https://beijing-observation-simulator.onrender.com/api/v1/live/latest"
 )
 MODEL_PATH = os.getenv("AQ_MODEL_PATH", "models/air_quality_rf_ensemble.pkl")
 REFRESH_SECONDS = 30
 
-st.set_page_config(page_title="AirVision | Việt Nam", page_icon="🍃", layout="wide")
+st.set_page_config(page_title="AirVision | Dự báo chất lượng không khí", page_icon="🍃", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
 
 # Bộ chọn địa phương: giữ nguyên CSS/hero và thay dữ liệu theo vị trí.
@@ -487,12 +488,13 @@ VN_CITIES = {
 @st.cache_resource(ttl=20, show_spinner=False)
 def fetch_live(city_name):
     """Đọc chất lượng không khí hiện tại từ Open-Meteo; không giả là trạm quan trắc."""
-    if not API_LATEST:
+    if city_name != "Bắc Kinh":
         return _danang_live(city_name)
     try:
         res = requests.get(API_LATEST, timeout=25)
         res.raise_for_status()
         live = parse_live(res.json())
+        live.station = live.station or "Bắc Kinh · trạm giả lập"
         return live
     except Exception as exc:  # noqa: BLE001
         live = Live()
@@ -515,7 +517,7 @@ def header(live: Live):
     st.markdown(
         f"""<div class="brand">
   <div><h1>✦ Air<b>Vision</b></h1>
-  <small>Dự báo chất lượng không khí Việt Nam</small></div>
+  <small>Dự báo chất lượng không khí · Bắc Kinh & Việt Nam</small></div>
   <div class="live"><span class="dot{state}"></span>{text}</div></div>""",
         unsafe_allow_html=True,
     )
@@ -541,7 +543,7 @@ def live_section():
     live = fetch_live(SELECTED_CITY)
     v = live.values
     aqi = v.get("AQI")
-    cat = european_category(aqi)
+    cat = category(aqi) if SELECTED_CITY == "Bắc Kinh" else european_category(aqi)
 
     if not live.ok:
         st.warning(live.message or "Chưa nhận được dữ liệu từ trạm. Dịch vụ có thể đang khởi động, thử lại sau ít phút.")
@@ -550,7 +552,7 @@ def live_section():
     left, right = st.columns([1.15, 1], gap="medium")
     with left:
         st.markdown(
-            f"""<div class="card"><h3>Chất lượng không khí hiện tại · European AQI{f' · {live.station}' if live.station else ''}</h3>
+            f"""<div class="card"><h3>Chất lượng không khí hiện tại · {"AQI Trung Quốc" if SELECTED_CITY == "Bắc Kinh" else "European AQI"}{f' · {live.station}' if live.station else ''}</h3>
 <div class="hero">{gauge_svg(aqi)}
 <div><span class="pill" style="background:{cat['color']}">{cat['label']}</span>
 <div class="advice">{cat['advice']}</div></div></div></div>""",
@@ -929,6 +931,9 @@ def _golden_window(df, activity, sensitive):
 def overview_task(live, forecast):
     st.markdown('<div class="sec">01 / Tổng quan chất lượng không khí</div>', unsafe_allow_html=True)
     live_section()
+    if SELECTED_CITY == "Bắc Kinh":
+        simulator_prediction(live)
+        return
     if _forecast_valid(forecast):
         hourly = _hourly(forecast)
         if not hourly.empty:
@@ -1319,27 +1324,41 @@ def golden_task(df):
             st.info("Chưa đủ ít nhất 2 giờ dự báo liên tiếp có AQI để xác định giờ vàng. Cần kết nối API dự báo theo giờ.")
 
 
+
+def simulator_prediction(live):
+    st.markdown('<div class="sec">Dự đoán PM2.5 từ dữ liệu quan trắc giả lập</div>', unsafe_allow_html=True)
+    st.caption("Nguồn đầu vào: API giả lập Bắc Kinh của giảng viên · Random Forest & Ensemble Learning")
+    pred, error = _live_model_now(live)
+    if pred is not None:
+        show_prediction(pred, live)
+        st.caption("Ước tính PM2.5 theo đầu vào hiện tại; không phải dự báo 24–48 giờ.")
+    else:
+        st.warning(error or "Chưa có kết quả mô hình.")
+
+
 # ---------------------------------------------------------------- chạy
-st.markdown('<div class="brand"><div><h1>✦ Air<b>Vision</b></h1><small>Dự báo chất lượng không khí Việt Nam</small></div></div>', unsafe_allow_html=True)
+st.markdown('<div class="brand"><div><h1>✦ Air<b>Vision</b></h1><small>Dự báo chất lượng không khí · Bắc Kinh & Việt Nam</small></div></div>', unsafe_allow_html=True)
 nav = st.radio("Điều hướng", ["Tổng quan", "Dự báo", "So sánh khu vực", "Hoạt động ngoài trời", "Mô phỏng"], horizontal=True, label_visibility="collapsed", key="airvision_nav")
 st.markdown("""<div class="location-caption">KHU VỰC THEO DÕI</div>""", unsafe_allow_html=True)
 loc_col, info_col = st.columns([1.1, 2.2], gap="medium")
 with loc_col:
-    SELECTED_CITY = st.selectbox("Khu vực dự báo", list(VN_CITIES), index=0, label_visibility="collapsed")
+    SELECTED_CITY = st.selectbox("Khu vực dự báo", ["Bắc Kinh"] + list(VN_CITIES), index=0, label_visibility="collapsed")
 
-CITY_LAT, CITY_LON = VN_CITIES[SELECTED_CITY]
+CITY_LAT, CITY_LON = (39.9042, 116.4074) if SELECTED_CITY == "Bắc Kinh" else VN_CITIES[SELECTED_CITY]
 if st.session_state.get("previous_city") != SELECTED_CITY:
     for key, *_ in FIELDS:
         st.session_state.pop(f"in_{key}", None)
     st.session_state.pop("latest_prediction", None)
     st.session_state["previous_city"] = SELECTED_CITY
+if st.button("↻ Cập nhật dữ liệu"):
+    fetch_live.clear()
 live0 = fetch_live(SELECTED_CITY)
 with info_col:
     st.markdown(
         f'<div class="location-status">⌖ Đang theo dõi: <strong>{SELECTED_CITY}</strong></div>',
         unsafe_allow_html=True,
     )
-forecast_df, forecast_source = _load_table("forecast")
+forecast_df, forecast_source = (pd.DataFrame(), "Chưa có dự báo theo giờ từ API giả lập") if SELECTED_CITY == "Bắc Kinh" else _load_table("forecast")
 if nav == "Tổng quan":
     st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">CHẤT LƯỢNG KHÔNG KHÍ</div><h2>Hiểu không khí.<br><em>Chủ động ngày mai.</em></h2><p>Theo dõi chất lượng không khí và xu hướng ô nhiễm tại khu vực bạn sinh sống.</p></div><div class="planet-wrap"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div></div></section>""", unsafe_allow_html=True)
     st.button("Dự đoán PM2.5 ngay", type="primary", on_click=lambda: st.session_state.update(airvision_nav="Dự báo", forecast_mode="Dự đoán PM2.5"))
@@ -1347,21 +1366,31 @@ if nav == "Tổng quan":
 elif nav == "Dự báo":
     st.markdown('<div class="sec">Dự báo chất lượng không khí</div>', unsafe_allow_html=True)
     mode = st.radio("Phương thức dự báo", ["Dự đoán PM2.5", "Dự báo theo thời gian"], horizontal=True, key="forecast_mode", label_visibility="collapsed")
-    if mode == "Dự đoán PM2.5":
+    if SELECTED_CITY == "Bắc Kinh":
+        simulator_prediction(live0)
+        if mode == "Dự đoán PM2.5":
+            predict_section(live0)
+        else:
+            st.info("API latest cung cấp quan trắc hiện tại; chưa xác nhận có dữ liệu dự báo theo giờ.")
+    elif mode == "Dự đoán PM2.5":
         st.caption("Random Forest Ensemble · Ước tính PM2.5 theo thông số đầu vào. Mô hình huấn luyện trên dữ liệu Bắc Kinh, chưa được kiểm định tại Việt Nam; không phải dự báo theo giờ.")
         predict_section(live0)
     else:
         forecast_task(forecast_df)
 elif nav == "So sánh khu vực":
-    station_df, _ = _load_table("stations")
-    map_task(station_df)
+    st.caption("So sánh các thành phố Việt Nam · Open-Meteo, độc lập với API giả lập Bắc Kinh.")
+    map_task(pd.DataFrame())
 elif nav == "Hoạt động ngoài trời":
-    golden_task(forecast_df)
+    if SELECTED_CITY == "Bắc Kinh":
+        st.info("Chưa có dự báo theo giờ từ API giả lập để xác định giờ vàng. Chọn một thành phố Việt Nam để xem dữ liệu Open-Meteo.")
+    else:
+        golden_task(forecast_df)
 else:
-    st.caption("Phân tích kịch bản bằng Random Forest; mô hình chưa được kiểm định tại Việt Nam.")
+    st.caption("Phân tích kịch bản bằng Random Forest; dữ liệu huấn luyện Bắc Kinh.")
     scenario_lab(live0)
 with st.expander("Nguồn và trạng thái dữ liệu", expanded=False):
     st.caption(f"Dữ liệu hiện tại: {'Đã kết nối' if live0.ok else 'Chưa kết nối'} · Dự báo: {forecast_source}")
+    st.caption("Nguồn quan trắc: " + (API_LATEST if SELECTED_CITY == "Bắc Kinh" else "Open-Meteo"))
     now_pred, now_error = _live_model_now(live0)
     if now_pred is not None:
         st.metric("PM2.5 ước tính theo điều kiện hiện tại", f"{now_pred.pm25:.1f} µg/m³")
