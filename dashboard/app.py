@@ -150,7 +150,7 @@ def parse_live(payload) -> Live:
         a = aqi_from_values(pol)
         if a is not None:
             v["AQI"] = a
-    live.ok = "PM2.5" in v
+    live.ok = "PM2.5" in v and np.isfinite(v["PM2.5"])
     if not live.ok:
         live.message = "Phản hồi API không chứa PM2.5."
     return live
@@ -250,7 +250,7 @@ def predict_pm25(raw_model, inputs: dict, extras: dict | None = None) -> Predict
     pool = {**(extras or {}), **inputs}
     row, missing = {}, []
     for f in feats:
-        if f in pool and pool[f] is not None:
+        if f in pool and pool[f] is not None and not _isnan(pool[f]):
             row[f] = float(pool[f])
         else:
             row[f] = 0.0
@@ -443,8 +443,6 @@ from datetime import datetime
 import joblib
 import requests
 import streamlit as st
-import pydeck as pdk
-from PIL import Image
 
 
 API_LATEST = os.getenv(
@@ -456,40 +454,10 @@ REFRESH_SECONDS = 30
 st.set_page_config(page_title="AirVision | Dự báo chất lượng không khí", page_icon="🍃", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
 
-# Bộ chọn địa phương: giữ nguyên CSS/hero và thay dữ liệu theo vị trí.
-VN_CITIES = {
-    "Đà Nẵng": (16.0544, 108.2022),
-    "Hà Nội": (21.0285, 105.8542),
-    "TP. Hồ Chí Minh": (10.8231, 106.6297),
-    "Huế": (16.4637, 107.5909),
-    "Hải Phòng": (20.8449, 106.6881),
-    "Cần Thơ": (10.0452, 105.7469),
-    "Quảng Trị": (16.8163, 107.1003),
-    "Quảng Ngãi": (15.1214, 108.8044),
-    "Gia Lai (Pleiku)": (13.9833, 108.0000),
-    "Khánh Hòa (Nha Trang)": (12.2388, 109.1967),
-    "Lâm Đồng (Đà Lạt)": (11.9404, 108.4583),
-    "Đắk Lắk (Buôn Ma Thuột)": (12.6667, 108.0500),
-    "Nghệ An (Vinh)": (18.6796, 105.6813),
-    "Thanh Hóa": (19.8067, 105.7852),
-    "Thái Nguyên": (21.5942, 105.8482),
-    "Quảng Ninh (Hạ Long)": (20.9511, 107.0800),
-    "An Giang (Long Xuyên)": (10.3864, 105.4352),
-    "Cà Mau": (9.1768, 105.1524),
-    "Tây Ninh": (11.3100, 106.0983),
-    "Đồng Nai (Biên Hòa)": (10.9447, 106.8243),
-}
-# Bộ chọn được đặt trong nội dung chính, không dùng sidebar.
-
-
-
-
 # ---------------------------------------------------------------- dữ liệu
 @st.cache_resource(ttl=20, show_spinner=False)
 def fetch_live(city_name):
     """Đọc chất lượng không khí hiện tại từ Open-Meteo; không giả là trạm quan trắc."""
-    if city_name != "Bắc Kinh":
-        return _danang_live(city_name)
     try:
         res = requests.get(API_LATEST, timeout=25)
         res.raise_for_status()
@@ -517,7 +485,7 @@ def header(live: Live):
     st.markdown(
         f"""<div class="brand">
   <div><h1>✦ Air<b>Vision</b></h1>
-  <small>Dự báo chất lượng không khí · Bắc Kinh & Việt Nam</small></div>
+  <small>Dự báo chất lượng không khí Bắc Kinh</small></div>
   <div class="live"><span class="dot{state}"></span>{text}</div></div>""",
         unsafe_allow_html=True,
     )
@@ -710,166 +678,6 @@ def scenario_lab(live: Live):
         st.warning("Một số đặc trưng mô hình bị thiếu và được điền 0: " + ", ".join(sorted(set(before.missing + after.missing))))
 
 
-# ---------------------------------------------------------------- tác vụ theo tài liệu tham khảo
-from datetime import timedelta
-
-# Tùy chọn: API dự báo phải trả về dữ liệu có timestamp và các giá trị dự báo.
-FORECAST_API = os.getenv("AQ_FORECAST_API", "").strip()
-STATIONS_API = os.getenv("AQ_STATIONS_API", "").strip()
-
-
-
-# Dữ liệu mô hình dự báo chất lượng không khí Open-Meteo cho tọa độ trung tâm thành phố.
-# AQI sử dụng thang European AQI của nhà cung cấp, không phải HJ 633-2012.
-AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
-
-@st.cache_data(ttl=1800, show_spinner=False)
-def _danang_air_data(city_name):
-    params = {
-        "latitude": VN_CITIES[city_name][0], "longitude": VN_CITIES[city_name][1],
-        "current": "pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,european_aqi",
-        "hourly": "pm2_5,pm10,european_aqi",
-        "timezone": "Asia/Ho_Chi_Minh", "forecast_days": 7,
-    }
-    response = requests.get(AIR_URL, params=params, timeout=25)
-    response.raise_for_status()
-    return response.json()
-
-WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
-
-@st.cache_data(ttl=900, show_spinner=False)
-def _weather_now(city_name):
-    lat, lon = VN_CITIES[city_name]
-    response = requests.get(WEATHER_URL, params={
-        "latitude": lat, "longitude": lon,
-        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
-        "wind_speed_unit": "ms", "timezone": "Asia/Ho_Chi_Minh",
-    }, timeout=25)
-    response.raise_for_status()
-    return response.json().get("current", {})
-
-def _danang_live(city_name):
-    try:
-        payload = _danang_air_data(city_name)
-        current = payload.get("current", {})
-        names = {"pm2_5":"PM2.5", "pm10":"PM10", "nitrogen_dioxide":"NO2", "sulphur_dioxide":"SO2", "ozone":"O3", "carbon_monoxide":"CO"}
-        vals = {out:float(current[key]) for key,out in names.items() if current.get(key) is not None}
-        # AQI này là European AQI (không dùng ngưỡng Trung Quốc của RF).
-        if current.get("european_aqi") is not None:
-            vals["AQI"] = float(current["european_aqi"])
-        try:
-            weather = _weather_now(city_name)
-            weather_names = {"temperature_2m": "TEMP", "relative_humidity_2m": "HUMIDITY", "wind_speed_10m": "WSPM"}
-            vals.update({out: float(weather[key]) for key, out in weather_names.items() if weather.get(key) is not None})
-        except requests.RequestException:
-            pass  # Thời tiết có thể tạm lỗi; không điền giá trị giả.
-        live = Live(values=vals, station=f"{city_name} · điểm tham chiếu mô hình", time=current.get("time"), ok="PM2.5" in vals)
-        if not live.ok: live.message="Nguồn Open-Meteo chưa có PM2.5 tại khu vực được chọn."
-        return live
-    except Exception as exc:
-        return Live(message=f"Không lấy được dữ liệu {city_name} từ Open-Meteo ({type(exc).__name__}).")
-
-def _danang_forecast():
-    try:
-        hourly = _danang_air_data(SELECTED_CITY).get("hourly", {})
-        frame = pd.DataFrame({"timestamp":hourly.get("time", []),"AQI":hourly.get("european_aqi", []),"PM2.5":hourly.get("pm2_5", []),"PM10":hourly.get("pm10", [])})
-        return _canonical_table(frame), "Open-Meteo · dự báo mô hình · European AQI"
-    except Exception as exc:
-        return pd.DataFrame(), f"Open-Meteo chưa phản hồi ({type(exc).__name__})"
-
-def _danang_location():
-    # Đây là vị trí tham chiếu, không được trình bày là trạm đo.
-    return pd.DataFrame([{"station":f"{SELECTED_CITY} · điểm tham chiếu", "latitude":CITY_LAT,"longitude":CITY_LON}])
-
-def _fetch_optional_json(url):
-    if not url:
-        return None
-    try:
-        response = requests.get(url, timeout=18)
-        response.raise_for_status()
-        return response.json()
-    except requests.RequestException as exc:
-        st.warning(f"Không thể đọc nguồn dữ liệu bổ sung: {type(exc).__name__}")
-        return None
-
-
-def _records(payload):
-    if isinstance(payload, list):
-        return payload
-    if isinstance(payload, dict):
-        for key in ("data", "results", "records", "forecasts", "stations", "items"):
-            if isinstance(payload.get(key), list):
-                return payload[key]
-    return []
-
-
-def _canonical_table(raw, station=False):
-    if raw is None or len(raw) == 0:
-        return pd.DataFrame()
-    df = raw.copy()
-    aliases = {
-        "timestamp": ["timestamp", "datetime", "time", "date", "forecast_time", "observed_at"],
-        "station": ["station", "station_name", "name", "site"],
-        "latitude": ["latitude", "lat"], "longitude": ["longitude", "lon", "lng", "long"],
-        "AQI": ["aqi"], "PM2.5": ["pm2.5", "pm25", "pm2_5"],
-        "PM10": ["pm10"], "WSPM": ["wspm", "wind_speed"],
-    }
-    columns = {_norm(c): c for c in df.columns}
-    rename = {}
-    for target, options in aliases.items():
-        for option in options:
-            if _norm(option) in columns:
-                rename[columns[_norm(option)]] = target
-                break
-    df = df.rename(columns=rename)
-    for key in ("AQI", "PM2.5", "PM10", "latitude", "longitude", "WSPM"):
-        if key in df:
-            df[key] = pd.to_numeric(df[key], errors="coerce")
-    if "timestamp" in df:
-        df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
-        df = df.dropna(subset=["timestamp"])
-    if "AQI" not in df and "PM2.5" in df:
-        df["AQI"] = df["PM2.5"].apply(lambda x: aqi_from_pm25(x) if pd.notna(x) else float("nan"))
-    if station and "station" not in df:
-        return pd.DataFrame()
-    return df
-
-
-def _load_table(kind):
-    """Tự đọc endpoint được cấu hình; không yêu cầu người dùng upload."""
-    if kind == "forecast" and not FORECAST_API:
-        return _danang_forecast()
-    if kind == "stations" and not STATIONS_API:
-        return _danang_location(), f"Điểm tham chiếu {SELECTED_CITY} (không phải trạm)"
-    api = FORECAST_API if kind == "forecast" else STATIONS_API
-    if not api:
-        return pd.DataFrame(), "Chưa cấu hình API"
-    payload = _fetch_optional_json(api)
-    if payload is None:
-        return pd.DataFrame(), "API chưa phản hồi"
-    records = _records(payload)
-    if not records:
-        return pd.DataFrame(), "API không có danh sách bản ghi"
-    table = _canonical_table(pd.DataFrame(records), station=kind == "stations")
-    return table, "API tự động" if not table.empty else "API thiếu trường dữ liệu"
-
-
-def _single_live_station(live):
-    """Chỉ hiển thị trạm hiện tại nếu tọa độ được cấu hình thật."""
-    try:
-        lat = float(os.environ["AQ_STATION_LAT"])
-        lon = float(os.environ["AQ_STATION_LON"])
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            return pd.DataFrame()
-    except (KeyError, ValueError):
-        return pd.DataFrame()
-    if not live.ok:
-        return pd.DataFrame()
-    record = {"station": live.station or "Trạm quan trắc hiện tại", "latitude": lat, "longitude": lon}
-    record.update({k: live.values[k] for k in ("AQI", "PM2.5", "PM10") if k in live.values})
-    return pd.DataFrame([record])
-
-
 def _live_model_now(live):
     """Dự đoán PM2.5 cho đúng thời điểm hiện tại; KHÔNG gắn nhãn dự báo 24h."""
     if not live.ok:
@@ -888,443 +696,6 @@ def _live_model_now(live):
         return None, f"Mô hình chưa thể chạy: {type(exc).__name__}: {exc}"
 
 
-def _forecast_valid(df):
-    return not df.empty and "timestamp" in df and any(c in df for c in ("AQI", "PM2.5", "PM10"))
-
-
-def _hourly(df, hours=24):
-    if not _forecast_valid(df):
-        return pd.DataFrame()
-    now = pd.Timestamp.now(tz="Asia/Ho_Chi_Minh").tz_localize(None)
-    subset = df[(df["timestamp"] >= now.floor("h")) & (df["timestamp"] < now + pd.Timedelta(hours=hours))].copy()
-    if subset.empty:
-        return subset
-    numeric = [c for c in ("AQI", "PM2.5", "PM10") if c in subset]
-    subset = subset.set_index("timestamp")[numeric].resample("1h").mean().dropna(how="all").reset_index()
-    return subset
-
-
-def _chart(df, key, title):
-    if key not in df or df[key].dropna().empty:
-        st.info(f"Nguồn dữ liệu chưa có {key}.")
-        return
-    st.markdown(f'<div class="sec">{title}</div>', unsafe_allow_html=True)
-    st.line_chart(df.set_index("timestamp")[[key]], color="#62efd5", height=300)
-
-
-def _golden_window(df, activity, sensitive):
-    """Chọn khung liên tiếp 2 giờ AQI thấp nhất; ngưỡng mang tính gợi ý."""
-    if df.empty or "AQI" not in df:
-        return None, pd.DataFrame()
-    data = df[["timestamp", "AQI"]].dropna().sort_values("timestamp").copy()
-    thresholds = {"Đi dạo": 100, "Chạy bộ": 50, "Đạp xe": 75, "Yoga ngoài trời": 100}
-    threshold = min(thresholds[activity], 50) if sensitive else thresholds[activity]
-    data["Mức độ"] = data["AQI"].apply(lambda a: "Phù hợp" if a <= threshold else ("Cân nhắc" if a <= threshold + 50 else "Nên tránh"))
-    candidates = []
-    for i in range(len(data)-1):
-        a, b = data.iloc[i], data.iloc[i+1]
-        if b["timestamp"] - a["timestamp"] == pd.Timedelta(hours=1):
-            candidates.append((float((a["AQI"]+b["AQI"])/2), a["timestamp"], b["timestamp"]+pd.Timedelta(hours=1)))
-    return min(candidates, key=lambda t:t[0]) if candidates else None, data
-
-
-def overview_task(live, forecast):
-    st.markdown('<div class="sec">01 / Tổng quan chất lượng không khí</div>', unsafe_allow_html=True)
-    live_section()
-    if SELECTED_CITY == "Bắc Kinh":
-        simulator_prediction(live)
-        return
-    if _forecast_valid(forecast):
-        hourly = _hourly(forecast)
-        if not hourly.empty:
-            key = "AQI" if "AQI" in hourly else "PM2.5"
-            _chart(hourly, key, "24 giờ tới · dữ liệu dự báo")
-            window, _ = _golden_window(hourly, "Đi dạo", False)
-            if window:
-                st.success(f"✦ Giờ không khí tốt nhất (2 giờ liên tiếp): {window[1]:%H:%M} – {window[2]:%H:%M}, AQI trung bình {window[0]:.0f}.")
-    else:
-        st.info("Biểu đồ 24 giờ và giờ vàng sẽ xuất hiện khi hệ thống kết nối được API dự báo theo giờ.")
-
-
-# AirVision Map Explorer: dự báo mô hình trên lưới tọa độ, KHÔNG phải trạm quan trắc.
-MAP_METRICS = {"AQI": "european_aqi", "PM2.5": "pm2_5", "PM10": "pm10"}
-
-def _aqi_color(aqi):
-    if pd.isna(aqi): return [130, 145, 160, 180]
-    if aqi <= 20: return [31, 190, 124, 215]
-    if aqi <= 40: return [124, 209, 85, 215]
-    if aqi <= 60: return [242, 195, 56, 215]
-    if aqi <= 80: return [247, 139, 56, 215]
-    if aqi <= 100: return [220, 71, 88, 215]
-    return [141, 70, 174, 215]
-
-
-# Thang màu liên tục: xanh → vàng → cam → đỏ → tím sẫm (European AQI)
-AQI_COLOR_STOPS = [
-    (0,   (74, 128, 196)),
-    (20,  (120, 178, 214)),
-    (40,  (238, 226, 120)),
-    (60,  (245, 170, 60)),
-    (80,  (226, 80, 80)),
-    (100, (170, 40, 110)),
-    (150, (100, 20, 60)),
-]
-
-def _aqi_to_rgb(values):
-    xs = [s[0] for s in AQI_COLOR_STOPS]
-    chans = [np.interp(values, xs, [s[1][c] for s in AQI_COLOR_STOPS]) for c in range(3)]
-    return np.stack(chans, axis=-1)
-
-def _atmospheric_png(matrix, width=600, height=600):
-    """PNG RGBA mềm, alpha giảm dần theo khoảng cách; không có viền ô vuông.
-
-    Đây là phép nội suy minh họa từ lưới Open-Meteo, KHÔNG là bản đồ
-    quan trắc liên tục hoặc độ phân giải gốc của nhà cung cấp.
-    """
-    from PIL import ImageFilter
-    raw = np.asarray(matrix, dtype=float)
-    if not np.isfinite(raw).any():
-        return None
-    raw = np.where(np.isfinite(raw), raw, np.nanmean(raw))
-    # Hàng ảnh đầu tiên là vĩ độ phía bắc.
-    raw = np.flipud(raw).astype('float32')
-    field = np.asarray(Image.fromarray(raw, mode='F').resize((width, height), Image.Resampling.BICUBIC))
-    rgb = np.clip(_aqi_to_rgb(field), 0, 255).astype('uint8')
-    yy, xx = np.mgrid[-1:1:complex(height), -1:1:complex(width)]
-    radius = np.sqrt((xx / .96)**2 + (yy / .96)**2)
-    # Fade radial: vùng phủ không có bốn cạnh vuông nhìn thấy được.
-    fade = np.clip((1.0 - radius) / .43, 0, 1)
-    fade = fade * fade * (3 - 2 * fade)
-    # Lớp phủ dịu, giữ nguyên đường và địa danh của bản đồ nền.
-    rgba = np.dstack((rgb, (fade * 112).astype('uint8')))
-    img = Image.fromarray(rgba, 'RGBA').filter(ImageFilter.GaussianBlur(7))
-    output = io.BytesIO()
-    img.save(output, format='PNG', optimize=True)
-    return output.getvalue()
-
-
-@st.cache_data(ttl=1800, show_spinner=False)
-def _map_grid(city_name):
-    """7×7 điểm dự báo quanh tâm thành phố (±0.45°, khoảng 100 km), gọi API Open-Meteo theo lô.
-    Kết quả là dữ liệu mô hình nội suy tại tọa độ, không phải số đo trạm.
-    """
-    lat, lon = VN_CITIES[city_name]
-    lat_steps = [-0.45, -0.30, -0.15, 0, 0.15, 0.30, 0.45]
-    lon_scale = max(0.4, math.cos(math.radians(lat)))
-    coords = [(round(lat + dy, 5), round(lon + dx / lon_scale, 5), i, j)
-              for i, dy in enumerate(lat_steps) for j, dx in enumerate(lat_steps)]
-    params = {
-        "latitude": ",".join(str(c[0]) for c in coords),
-        "longitude": ",".join(str(c[1]) for c in coords),
-        "hourly": "european_aqi,pm2_5,pm10",
-        "timezone": "Asia/Ho_Chi_Minh", "forecast_days": 2,
-    }
-    r = requests.get(AIR_URL, params=params, timeout=35)
-    r.raise_for_status()
-    payload = r.json()
-    if isinstance(payload, dict): payload = [payload]
-    records = []
-    for (lat0, lon0, i, j), site in zip(coords, payload):
-        hourly = site.get("hourly", {})
-        times = hourly.get("time", [])
-        for k, ts in enumerate(times):
-            records.append({"latitude": lat0, "longitude": lon0,
-                            "site": f"Điểm mô hình {i+1}-{j+1}", "timestamp": ts,
-                            **{metric: (hourly.get(field) or [None] * len(times))[k]
-                               for metric, field in MAP_METRICS.items()}})
-    frame = pd.DataFrame(records)
-    if frame.empty: return frame
-    frame["timestamp"] = pd.to_datetime(frame["timestamp"], errors="coerce")
-    for metric in MAP_METRICS: frame[metric] = pd.to_numeric(frame[metric], errors="coerce")
-    return frame.dropna(subset=["timestamp"])
-
-
-@st.cache_data(ttl=1800, show_spinner=False)
-def _city_explorer_forecasts():
-    """One batched Open-Meteo request for each configured city, cached 30 minutes."""
-    cities = list(VN_CITIES.items())
-    params = {
-        "latitude": ",".join(str(pos[0]) for _, pos in cities),
-        "longitude": ",".join(str(pos[1]) for _, pos in cities),
-        "hourly": "european_aqi,pm2_5,pm10",
-        "timezone": "Asia/Ho_Chi_Minh", "forecast_days": 2,
-    }
-    response = requests.get(AIR_URL, params=params, timeout=40)
-    response.raise_for_status()
-    payload = response.json()
-    if isinstance(payload, dict): payload = [payload]
-    if len(payload) != len(cities):
-        raise ValueError("Nguồn dự báo trả về không đủ thành phố")
-    rows = []
-    for (city, (lat, lon)), site in zip(cities, payload):
-        hourly = site.get("hourly") or {}
-        times = hourly.get("time") or []
-        for i, time in enumerate(times):
-            record = {"Thành phố": city, "latitude": lat, "longitude": lon,
-                      "timestamp": time}
-            for name, field in MAP_METRICS.items():
-                values = hourly.get(field) or []
-                record[name] = values[i] if i < len(values) else None
-            rows.append(record)
-    df = pd.DataFrame(rows)
-    if df.empty: return df
-    df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
-    for name in MAP_METRICS:
-        df[name] = pd.to_numeric(df[name], errors="coerce")
-    return df.dropna(subset=["timestamp"])
-
-
-def _eu_aqi_level(value):
-    """European AQI, using Open-Meteo's European index (not US or Chinese AQI)."""
-    if pd.isna(value): return "Chưa có dữ liệu", "#748598"
-    if value <= 20: return "Tốt", "#33caa2"
-    if value <= 40: return "Khá", "#86d16b"
-    if value <= 60: return "Trung bình", "#f0c75a"
-    if value <= 80: return "Kém", "#f49c56"
-    if value <= 100: return "Rất kém", "#ed6674"
-    return "Cực kỳ kém", "#a777cf"
-
-
-def map_task(stations):
-    """Forecast Matrix: no external map tiles, no Folium or GeoJSON dependency."""
-    import plotly.graph_objects as go
-    import html
-
-    st.markdown('<div class="sec">So sánh chất lượng không khí giữa các khu vực</div>', unsafe_allow_html=True)
-    st.caption("So sánh khu vực theo thành phố và thời gian · Open-Meteo · giờ Việt Nam")
-    try:
-        data = _city_explorer_forecasts()
-    except Exception as exc:
-        st.error(f"Không tải được dữ liệu dự báo từ Open-Meteo: {type(exc).__name__}: {exc}")
-        return
-    if data.empty:
-        st.warning("Nguồn dữ liệu chưa trả về dự báo.")
-        return
-
-    now = pd.Timestamp.now(tz="Asia/Ho_Chi_Minh").tz_localize(None)
-    available = sorted(pd.Timestamp(t) for t in data["timestamp"].dropna().unique())
-    future = [t for t in available if t >= now.floor("h")]
-    if not future:
-        st.warning("Chưa có dữ liệu dự báo từ thời điểm hiện tại.")
-        return
-    hours = future[:24]
-    if not hours:
-        st.warning("Chưa có mốc dự báo phù hợp.")
-        return
-
-    left, middle, right = st.columns([1, 1.15, 1.4])
-    with left:
-        metric = st.selectbox("Chỉ số", ["AQI", "PM2.5", "PM10"], key="matrix_metric")
-    with middle:
-        city_names = list(VN_CITIES)
-        city = st.selectbox("Phân tích thành phố", city_names,
-                            index=city_names.index(SELECTED_CITY), key="matrix_city")
-    with right:
-        time_idx = st.select_slider("Mốc phân tích", options=list(range(len(hours))),
-                                    format_func=lambda i: hours[i].strftime("%d/%m %H:%M"),
-                                    key="matrix_hour")
-    chosen_ts = hours[time_idx]
-    matrix = data[data["timestamp"].isin(hours)].pivot_table(
-        index="Thành phố", columns="timestamp", values=metric, aggfunc="first")
-    city_order = [c for c in city_names if c in matrix.index]
-    matrix = matrix.reindex(index=city_order, columns=hours)
-    if matrix.empty or matrix.notna().sum().sum() == 0:
-        st.warning("Không đủ dữ liệu để hiển thị ma trận.")
-        return
-
-    st.markdown("#### Forecast Intelligence · 24 giờ tới")
-    # Chỉ AQI dùng các ngưỡng European AQI. Nồng độ PM dùng thang màu liên tục riêng.
-    aqi_scale = [[0, "#31b9cf"], [.2, "#54c9a0"], [.4, "#e6c95b"],
-                 [.6, "#f2a04f"], [.8, "#e56872"], [1, "#a66ac4"]]
-    if metric == "AQI":
-        colorscale = [[0, "#31b9cf"], [.199, "#31b9cf"], [.2, "#54c9a0"],
-                      [.399, "#54c9a0"], [.4, "#e6c95b"], [.599, "#e6c95b"],
-                      [.6, "#f2a04f"], [.799, "#f2a04f"], [.8, "#e56872"],
-                      [.999, "#e56872"], [1, "#a66ac4"]]
-        zmax = max(125, float(np.nanmax(matrix.to_numpy(dtype=float))))
-        # Dùng color scale theo ngưỡng 20/40/60/80/100 bất kể dữ liệu hiện tại.
-        thresholds = [(0,"#31b9cf"),(20,"#54c9a0"),(40,"#e6c95b"),
-                      (60,"#f2a04f"),(80,"#e56872"),(100,"#a66ac4")]
-        colorscale = []
-        for i,(boundary,color) in enumerate(thresholds):
-            lo = min(1.,boundary/zmax)
-            colorscale.append([lo,color])
-            if i+1 < len(thresholds):
-                nxt = min(1.,thresholds[i+1][0]/zmax)
-                colorscale.append([max(lo,nxt-0.00001),color])
-        colorscale.append([1.,thresholds[-1][1]])
-        zmin = 0
-    else:
-        colorscale = [[0,"#207b9b"],[.3,"#3cbaad"],[.55,"#e3c35b"],
-                      [.8,"#ef8b4a"],[1,"#d85473"]]
-        zmin = 0
-        zmax = max(1.,float(np.nanmax(matrix.to_numpy(dtype=float))))
-
-    vals = matrix.to_numpy(dtype=float)
-    texts = [["—" if not np.isfinite(v) else f"{v:.0f}" for v in row] for row in vals]
-    fig = go.Figure(go.Heatmap(
-        z=vals, x=[t.strftime("%H:%M") for t in hours], y=city_order,
-        colorscale=colorscale, zmin=zmin, zmax=zmax,
-        text=texts, texttemplate="%{text}", textfont={"size":10,"color":"#ffffff"},
-        xgap=3, ygap=4,
-        hovertemplate="%{y}<br>%{x} · "+metric+": %{z:.1f}<extra></extra>",
-        colorbar={"tickfont":{"color":"#b7d4dd"},
-                  "title":{"text":metric,"font":{"color":"#b7d4dd"}},"thickness":10,"len":.75}))
-    fig.add_shape(type="rect", xref="x", yref="paper",
-                  x0=time_idx-.5, x1=time_idx+.5, y0=0, y1=1,
-                  line={"color":"#ffffff","width":2}, fillcolor="rgba(0,0,0,0)")
-    fig.update_layout(
-        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)", margin={"l":10,"r":15,"t":12,"b":10},
-        height=max(400, 24*len(city_order)+115),
-        xaxis={"side":"top","tickangle":-55,"tickfont":{"size":10,"color":"#b9d1dc"},
-               "fixedrange":True},
-        yaxis={"autorange":"reversed","tickfont":{"size":11,"color":"#d9e8ed"},
-               "fixedrange":True})
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar":False})
-    st.caption("Mỗi ô là dự báo tại tọa độ đại diện của thành phố, không phải đo đạc trực tiếp. "
-               "Màu AQI theo thang European AQI; PM2.5/PM10 dùng thang nồng độ tương đối.")
-
-    snap = data[data["timestamp"] == chosen_ts].copy()
-    selected = snap[snap["Thành phố"] == city]
-    detail, ranking_col = st.columns([1,1.25], gap="large")
-    with detail:
-        st.markdown(f"#### {html.escape(city)} · {chosen_ts:%d/%m %H:%M}")
-        if selected.empty:
-            st.info("Chưa có dữ liệu cho thành phố này.")
-        else:
-            r = selected.iloc[0]
-            status,color = _eu_aqi_level(r["AQI"])
-            value = "—" if pd.isna(r["AQI"]) else f"{r['AQI']:.0f}"
-            st.markdown(f'<div style="padding:14px;border-radius:12px;background:#112631;'
-                        f'border-left:4px solid {color}"><div style="color:#bdd5dc">EUROPEAN AQI</div>'
-                        f'<span style="font-size:38px;color:{color};font-weight:700">{value}</span>'
-                        f' <span style="color:{color}">{status}</span></div>',
-                        unsafe_allow_html=True)
-            c1,c2=st.columns(2)
-            c1.metric("PM2.5 · µg/m³", "—" if pd.isna(r["PM2.5"]) else f"{r['PM2.5']:.1f}")
-            c2.metric("PM10 · µg/m³", "—" if pd.isna(r["PM10"]) else f"{r['PM10']:.1f}")
-            trend = data[(data["Thành phố"] == city) &
-                         (data["timestamp"] >= chosen_ts) &
-                         (data["timestamp"] <= chosen_ts+pd.Timedelta(hours=24))]
-            trend=trend.dropna(subset=["AQI"]).sort_values("timestamp")
-            if len(trend)>1:
-                chart=go.Figure(go.Scatter(x=trend["timestamp"],y=trend["AQI"],
-                                          mode="lines+markers",line={"color":"#42ddc4","width":3},
-                                          marker={"size":4},fill="tozeroy",
-                                          fillcolor="rgba(66,221,196,.08)"))
-                chart.update_layout(template="plotly_dark",height=220,
-                    paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",
-                    margin={"l":5,"r":5,"t":20,"b":5},
-                    xaxis={"gridcolor":"rgba(255,255,255,.06)"},
-                    yaxis={"title":"European AQI","gridcolor":"rgba(255,255,255,.09)"})
-                st.plotly_chart(chart,use_container_width=True,
-                                config={"displayModeBar":False})
-    with ranking_col:
-        st.markdown("#### Xếp hạng chất lượng không khí")
-        ranking=snap.dropna(subset=["AQI"]).sort_values("AQI").copy()
-        if ranking.empty:
-            st.info("Không có dữ liệu để xếp hạng.")
-        else:
-            ranking.insert(0,"Hạng",range(1,len(ranking)+1))
-            ranking["Mức độ"]=ranking["AQI"].apply(lambda v:_eu_aqi_level(v)[0])
-            for col in ("AQI","PM2.5","PM10"):
-                ranking[col]=ranking[col].round(1)
-            display=ranking[["Hạng","Thành phố","AQI","Mức độ","PM2.5","PM10"]]
-            st.dataframe(display,hide_index=True,use_container_width=True,height=360)
-            st.download_button("Tải bảng xếp hạng CSV",
-                display.to_csv(index=False).encode("utf-8-sig"),
-                file_name="airvision_forecast_ranking.csv",mime="text/csv")
-    st.caption("Nguồn dự báo: Open-Meteo tại tọa độ các thành phố. "
-               "Đây không phải kết quả dự báo của mô hình Random Forest trong dự án.")
-
-def forecast_task(df):
-    """Forecast-first experience: show the actual forecast before comparison tools."""
-    import plotly.graph_objects as go
-    st.markdown("### Dự báo theo giờ")
-    st.caption("Nguồn: Open-Meteo · European AQI tại tọa độ thành phố. Không phải dự báo của mô hình Random Forest.")
-    try:
-        all_data = _city_explorer_forecasts()
-    except Exception as exc:
-        st.error(f"Không tải được dữ liệu dự báo: {type(exc).__name__}: {exc}")
-        return
-    if all_data.empty:
-        st.warning("Chưa có dữ liệu dự báo để hiển thị.")
-        return
-    cities = list(VN_CITIES)
-    city = SELECTED_CITY
-    c2,c3 = st.columns(2)
-    with c2:
-        metric = st.selectbox("Chỉ số dự báo",["AQI","PM2.5","PM10"],key="main_forecast_metric")
-    with c3:
-        horizon = st.selectbox("Khoảng thời gian",[24,48],format_func=lambda n:f"{n} giờ tới",key="main_forecast_horizon")
-    now=pd.Timestamp.now(tz="Asia/Ho_Chi_Minh").tz_localize(None)
-    subset=all_data[(all_data["Thành phố"]==city) &
-                    (all_data["timestamp"]>=now.floor("h")) &
-                    (all_data["timestamp"]<now.floor("h")+pd.Timedelta(hours=horizon))]
-    subset=subset.dropna(subset=[metric]).sort_values("timestamp")
-    if subset.empty:
-        st.warning("Không có dữ liệu cho thành phố và khoảng thời gian này.")
-        return
-    current=subset.iloc[0]
-    peak=subset.loc[subset[metric].idxmax()]
-    trough=subset.loc[subset[metric].idxmin()]
-    label = "European AQI" if metric=="AQI" else metric+" (µg/m³)"
-    a,b,c,d=st.columns(4)
-    a.metric("Dự báo gần nhất · "+label,f"{current[metric]:.1f}")
-    b.metric("Cao nhất",f"{peak[metric]:.1f}",peak["timestamp"].strftime("%d/%m %H:%M"),delta_color="off")
-    c.metric("Thấp nhất",f"{trough[metric]:.1f}",trough["timestamp"].strftime("%d/%m %H:%M"),delta_color="off")
-    d.metric("Thay đổi cuối kỳ",f"{subset[metric].iloc[-1]-subset[metric].iloc[0]:+.1f}")
-    st.markdown("#### Diễn biến dự báo theo giờ")
-    fig=go.Figure()
-    fig.add_trace(go.Scatter(x=subset["timestamp"],y=subset[metric],mode="lines+markers",
-        line={"color":"#45e3ce","width":3},marker={"size":5,"color":"#7cf4e4"},
-        fill="tozeroy",fillcolor="rgba(69,227,206,.10)",
-        hovertemplate="%{x|%d/%m %H:%M}<br>"+label+": %{y:.1f}<extra></extra>"))
-    fig.update_layout(template="plotly_dark",height=440,
-        paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",
-        margin={"l":12,"r":15,"t":20,"b":12},
-        font={"color":"#d9edf1"},
-        xaxis={"title":"Giờ Việt Nam","gridcolor":"rgba(255,255,255,.06)","tickformat":"%d/%m %H:%M"},
-        yaxis={"title":label,"gridcolor":"rgba(255,255,255,.09)"},
-        hovermode="x unified")
-    st.plotly_chart(fig,use_container_width=True,config={"displayModeBar":False})
-    if metric=="AQI":
-        status,color=_eu_aqi_level(current["AQI"])
-        st.markdown(f'<div style="padding:16px 20px;border-radius:14px;background:#112631;'
-                    f'border-left:4px solid {color};color:#e8f4f6">'
-                    f'<b>Đánh giá tại {city}:</b> <span style="color:{color}">{status}</span>'
-                    f' · European AQI {current["AQI"]:.0f}</div>',unsafe_allow_html=True)
-    st.caption("Đây là dự báo mô hình tại tọa độ đại diện, không phải quan trắc trực tiếp. "
-               "Không suy diễn mức ô nhiễm cho toàn bộ tỉnh/thành.")
-
-
-def golden_task(df):
-    st.markdown('<div class="sec">04 / Hoạt động ngoài trời</div>', unsafe_allow_html=True)
-    st.caption(f"Hoạt động ngoài trời tham khảo theo European AQI dự báo tại {SELECTED_CITY}. Các ngưỡng dưới đây chỉ mang tính minh họa, không phải khuyến cáo sức khỏe được kiểm định.")
-    a,b=st.columns([1,2],gap="large")
-    with a:
-        activity=st.radio("Hoạt động",["Đi dạo","Chạy bộ","Đạp xe","Yoga ngoài trời"],key="activity")
-        sensitive=st.radio("Thể trạng",["Bình thường","Nhóm nhạy cảm"],key="sensitivity")=="Nhóm nhạy cảm"
-    with b:
-        hourly=_hourly(df)
-        window, details=_golden_window(hourly,activity,sensitive)
-        if window:
-            st.markdown(f'<div class="lab-intro"><h3>✦ KHUNG GIỜ KHÔNG KHÍ TỐT NHẤT</h3><h2>{window[1]:%H:%M} – {window[2]:%H:%M}</h2><p>AQI trung bình khoảng {window[0]:.0f} · theo dữ liệu dự báo đã cung cấp.</p></div>',unsafe_allow_html=True)
-            suitable=(details["Mức độ"]=="Phù hợp").sum()
-            worst=details.loc[details["AQI"].idxmax()]
-            c1,c2=st.columns(2)
-            c1.metric("Số giờ phù hợp",int(suitable))
-            c2.metric("Giờ nên tránh nhất",f"{worst['timestamp']:%H:%M} · {worst['AQI']:.0f}")
-            st.dataframe(details.assign(timestamp=details["timestamp"].dt.strftime("%d/%m %H:%M")).rename(columns={"timestamp":"Thời gian","AQI":"AQI dự báo"}),hide_index=True,use_container_width=True)
-            st.caption("Phân loại phù hợp chỉ là gợi ý thử nghiệm; European AQI không dùng cùng ngưỡng với AQI Trung Quốc. Không dùng làm tư vấn sức khỏe.")
-            reminder=f"AirVision: {activity.lower()} từ {window[1]:%H:%M} đến {window[2]:%H:%M} ngày {window[1]:%d/%m/%Y}; AQI dự báo trung bình {window[0]:.0f}."
-            st.download_button("↓ Lưu gợi ý giờ vàng (.txt)",reminder,file_name="airvision_gio_vang.txt",mime="text/plain")
-        else:
-            st.info("Chưa đủ ít nhất 2 giờ dự báo liên tiếp có AQI để xác định giờ vàng. Cần kết nối API dự báo theo giờ.")
-
-
-
 def simulator_prediction(live):
     st.markdown('<div class="sec">Dự đoán PM2.5 từ dữ liệu quan trắc giả lập</div>', unsafe_allow_html=True)
     st.caption("Nguồn đầu vào: API giả lập Bắc Kinh của giảng viên · Random Forest & Ensemble Learning")
@@ -1336,64 +707,36 @@ def simulator_prediction(live):
         st.warning(error or "Chưa có kết quả mô hình.")
 
 
-# ---------------------------------------------------------------- chạy
-st.markdown('<div class="brand"><div><h1>✦ Air<b>Vision</b></h1><small>Dự báo chất lượng không khí · Bắc Kinh & Việt Nam</small></div></div>', unsafe_allow_html=True)
-nav = st.radio("Điều hướng", ["Tổng quan", "Dự báo", "So sánh khu vực", "Hoạt động ngoài trời", "Mô phỏng"], horizontal=True, label_visibility="collapsed", key="airvision_nav")
-st.markdown("""<div class="location-caption">KHU VỰC THEO DÕI</div>""", unsafe_allow_html=True)
-loc_col, info_col = st.columns([1.1, 2.2], gap="medium")
-with loc_col:
-    SELECTED_CITY = st.selectbox("Khu vực dự báo", ["Bắc Kinh"] + list(VN_CITIES), index=0, label_visibility="collapsed")
-
-CITY_LAT, CITY_LON = (39.9042, 116.4074) if SELECTED_CITY == "Bắc Kinh" else VN_CITIES[SELECTED_CITY]
-if st.session_state.get("previous_city") != SELECTED_CITY:
-    for key, *_ in FIELDS:
-        st.session_state.pop(f"in_{key}", None)
-    st.session_state.pop("latest_prediction", None)
-    st.session_state["previous_city"] = SELECTED_CITY
-if st.button("↻ Cập nhật dữ liệu"):
-    fetch_live.clear()
-live0 = fetch_live(SELECTED_CITY)
-with info_col:
-    st.markdown(
-        f'<div class="location-status">⌖ Đang theo dõi: <strong>{SELECTED_CITY}</strong></div>',
-        unsafe_allow_html=True,
-    )
-forecast_df, forecast_source = (pd.DataFrame(), "Chưa có dự báo theo giờ từ API giả lập") if SELECTED_CITY == "Bắc Kinh" else _load_table("forecast")
-if nav == "Tổng quan":
-    st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">CHẤT LƯỢNG KHÔNG KHÍ</div><h2>Hiểu không khí.<br><em>Chủ động ngày mai.</em></h2><p>Theo dõi chất lượng không khí và xu hướng ô nhiễm tại khu vực bạn sinh sống.</p></div><div class="planet-wrap"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div></div></section>""", unsafe_allow_html=True)
-    st.button("Dự đoán PM2.5 ngay", type="primary", on_click=lambda: st.session_state.update(airvision_nav="Dự báo", forecast_mode="Dự đoán PM2.5"))
-    overview_task(live0, forecast_df)
-elif nav == "Dự báo":
-    st.markdown('<div class="sec">Dự báo chất lượng không khí</div>', unsafe_allow_html=True)
-    mode = st.radio("Phương thức dự báo", ["Dự đoán PM2.5", "Dự báo theo thời gian"], horizontal=True, key="forecast_mode", label_visibility="collapsed")
-    if SELECTED_CITY == "Bắc Kinh":
-        simulator_prediction(live0)
-        if mode == "Dự đoán PM2.5":
-            predict_section(live0)
+# ---------------------------------------------------------------- ứng dụng Bắc Kinh
+SELECTED_CITY = "Bắc Kinh"
+CITY_LAT, CITY_LON = 39.9042, 116.4074
+st.markdown('<div class="brand"><div><h1>✦ Air<b>Vision</b></h1><small>BEIJING · Quan trắc giả lập và dự đoán PM2.5</small></div></div>', unsafe_allow_html=True)
+nav = st.radio("Điều hướng", ["Tổng quan", "Dự báo", "Dữ liệu quan trắc", "Mô phỏng"], horizontal=True, label_visibility="collapsed")
+st.caption("Nguồn huấn luyện: Beijing Multi-Site Air Quality (UCI) · Nguồn trực tuyến: Beijing Observation Simulator")
+@st.fragment(run_every=30)
+def realtime_panel():
+    live = fetch_live("Bắc Kinh")
+    st.caption(f"Trạm: {live.station or 'Chưa xác định'} · Thời điểm quan trắc: {live.time or 'Chưa có'}")
+    if nav == "Tổng quan":
+        live_section()
+        simulator_prediction(live)
+    elif nav == "Dự báo":
+        simulator_prediction(live)
+    else:
+        if live.ok:
+            st.dataframe(pd.DataFrame(list(live.values.items()), columns=["Thông số", "Giá trị"]), hide_index=True)
         else:
-            st.info("API latest cung cấp quan trắc hiện tại; chưa xác nhận có dữ liệu dự báo theo giờ.")
-    elif mode == "Dự đoán PM2.5":
-        st.caption("Random Forest Ensemble · Ước tính PM2.5 theo thông số đầu vào. Mô hình huấn luyện trên dữ liệu Bắc Kinh, chưa được kiểm định tại Việt Nam; không phải dự báo theo giờ.")
-        predict_section(live0)
-    else:
-        forecast_task(forecast_df)
-elif nav == "So sánh khu vực":
-    st.caption("So sánh các thành phố Việt Nam · Open-Meteo, độc lập với API giả lập Bắc Kinh.")
-    map_task(pd.DataFrame())
-elif nav == "Hoạt động ngoài trời":
-    if SELECTED_CITY == "Bắc Kinh":
-        st.info("Chưa có dự báo theo giờ từ API giả lập để xác định giờ vàng. Chọn một thành phố Việt Nam để xem dữ liệu Open-Meteo.")
-    else:
-        golden_task(forecast_df)
-else:
-    st.caption("Phân tích kịch bản bằng Random Forest; dữ liệu huấn luyện Bắc Kinh.")
-    scenario_lab(live0)
-with st.expander("Nguồn và trạng thái dữ liệu", expanded=False):
-    st.caption(f"Dữ liệu hiện tại: {'Đã kết nối' if live0.ok else 'Chưa kết nối'} · Dự báo: {forecast_source}")
-    st.caption("Nguồn quan trắc: " + (API_LATEST if SELECTED_CITY == "Bắc Kinh" else "Open-Meteo"))
-    now_pred, now_error = _live_model_now(live0)
-    if now_pred is not None:
-        st.metric("PM2.5 ước tính theo điều kiện hiện tại", f"{now_pred.pm25:.1f} µg/m³")
-        st.caption("Random Forest huấn luyện trên Bắc Kinh; chưa được kiểm định tại Việt Nam.")
-    elif now_error:
-        st.caption(now_error)
+            st.warning(live.message)
+    st.caption("Tự cập nhật mỗi 30 giây · dữ liệu giả lập, không phải phép đo hiện tại ngoài thực địa.")
+if nav == "Tổng quan":
+    st.markdown("""<section class="immersive"><div class="immersive-copy"><div class="eyebrow">BEIJING AIR QUALITY</div><h2>Hiểu không khí.<br><em>Chủ động ngày mai.</em></h2><p>Quan trắc giả lập và dự đoán bụi mịn bằng học máy.</p></div><div class="planet-wrap"><div class="orbit-two"></div><div class="planet"></div><div class="orbit-dot"></div></div></section>""", unsafe_allow_html=True)
+if nav in ("Tổng quan", "Dự báo", "Dữ liệu quan trắc"):
+    realtime_panel()
+if nav == "Dự báo":
+    st.caption("Thử nghiệm đầu vào thủ công (không phải dự báo tương lai theo giờ).")
+    predict_section(fetch_live("Bắc Kinh"))
+elif nav == "Mô phỏng":
+    scenario_lab(fetch_live("Bắc Kinh"))
+with st.expander("Nguồn dữ liệu và tài liệu"):
+    st.markdown("- [UCI Beijing Multi-Site Air Quality](https://archive.ics.uci.edu/dataset/501/beijing+multi+site+air+quality+data)\n- [API latest](https://beijing-observation-simulator.onrender.com/api/v1/live/latest)\n- [API live](https://beijing-observation-simulator.onrender.com/api/v1/live)\n- [Tài liệu API](https://beijing-observation-simulator.onrender.com/docs)")
+    st.code(API_LATEST)
