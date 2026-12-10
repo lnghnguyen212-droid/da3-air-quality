@@ -3,6 +3,12 @@ import sqlite3
 import json
 from pathlib import Path
 
+import os
+import json
+import sqlite3
+from pathlib import Path
+
+DATABASE_URL = os.getenv("DA3_DATABASE_URL")
 DB_PATH = Path(__file__).resolve().parent / "air_quality.db"
 
 
@@ -13,14 +19,13 @@ def get_connection():
         print("DA3: Connecting to Neon PostgreSQL", flush=True)
 
         return psycopg2.connect(
-            DA3_DATABASE_URL,
+            DATABASE_URL,
             sslmode="require"
         )
 
     print("DA3: Using local SQLite", flush=True)
 
     return sqlite3.connect(DB_PATH)
-
 def init_db():
     with get_connection() as conn:
         conn.execute("""
