@@ -1,8 +1,3 @@
-
-import sqlite3
-import json
-from pathlib import Path
-
 import os
 import json
 import sqlite3
@@ -16,36 +11,60 @@ def get_connection():
     if DATABASE_URL:
         import psycopg2
 
-        print("DA3: Connecting to Neon PostgreSQL", flush=True)
-
         return psycopg2.connect(
             DATABASE_URL,
             sslmode="require"
         )
 
-    print("DA3: Using local SQLite", flush=True)
-
     return sqlite3.connect(DB_PATH)
+
+
 def init_db():
-    with get_connection() as conn:
-        conn.execute("""
+    conn = get_connection()
+
+    try:
+        cursor = conn.cursor()
+
+        id_type = (
+            "SERIAL PRIMARY KEY"
+            if DATABASE_URL
+            else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        )
+
+        cursor.execute(f"""
             CREATE TABLE IF NOT EXISTS predictions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_type},
                 inputs TEXT NOT NULL,
                 pm25 REAL NOT NULL,
-                aqi REAL NOT NULL,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                aqi REAL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
 
+        conn.commit()
 
-def save_prediction(inputs, pm25, aqi):
-    with get_connection() as conn:
-        conn.execute("""
+    finally:
+        conn.close()
+
+
+def save_prediction(inputs, pm25, aqi=None):
+    conn = get_connection()
+
+    try:
+        cursor = conn.cursor()
+
+        p = "%s" if DATABASE_URL else "?"
+
+        cursor.execute(f"""
             INSERT INTO predictions (inputs, pm25, aqi)
-            VALUES (?, ?, ?)
+            VALUES ({p}, {p}, {p})
         """, (
             json.dumps(inputs),
             float(pm25),
-            float(aqi)
+            float(aqi) if aqi is not None else None
         ))
+
+        conn.commit()
+
+    finally:
+        conn.close()
