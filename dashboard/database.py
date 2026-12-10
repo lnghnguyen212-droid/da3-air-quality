@@ -7,8 +7,19 @@ DB_PATH = Path(__file__).resolve().parent / "air_quality.db"
 
 
 def get_connection():
-    return sqlite3.connect(DB_PATH)
+    if DATABASE_URL:
+        import psycopg2
 
+        print("DA3: Connecting to Neon PostgreSQL", flush=True)
+
+        return psycopg2.connect(
+            DATABASE_URL,
+            sslmode="require"
+        )
+
+    print("DA3: Using local SQLite", flush=True)
+
+    return sqlite3.connect(DB_PATH)
 
 def init_db():
     with get_connection() as conn:
