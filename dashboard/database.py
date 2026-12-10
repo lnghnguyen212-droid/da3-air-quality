@@ -13,7 +13,7 @@ def get_connection():
         print("DA3: Connecting to Neon PostgreSQL", flush=True)
 
         return psycopg2.connect(
-            DATABASE_URL,
+            DA3_DATABASE_URL,
             sslmode="require"
         )
 
