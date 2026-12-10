@@ -444,7 +444,9 @@ import joblib
 import requests
 import streamlit as st
 
+from database import init_db, save_prediction
 
+init_db()
 API_LATEST = os.getenv(
     "AQ_API_LATEST", "https://beijing-observation-simulator.onrender.com/api/v1/live/latest"
 )
@@ -602,6 +604,11 @@ def predict_section(live: Live):
     except Exception as exc:  # noqa: BLE001
         st.error(f"Không thể dự báo: {exc}")
         return
+
+    try:
+        save_prediction(inputs, pred.pm25, pred.aqi)
+    except Exception:
+        st.warning("Chưa lưu được kết quả vào cơ sở dữ liệu.")
 
     st.session_state["latest_prediction"] = pred
     show_prediction(pred, live)
